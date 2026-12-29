@@ -1,0 +1,16 @@
+{
+  "name": "@video-editor/render",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Remotion composition shared by the editor preview and the MP4 export.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@video-editor/timeline": "workspace:*"
+  }
+}

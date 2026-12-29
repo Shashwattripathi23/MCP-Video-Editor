@@ -1,0 +1,17 @@
+{
+  "name": "@video-editor/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Message and tool contracts shared by the servers and the editor.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@video-editor/timeline": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

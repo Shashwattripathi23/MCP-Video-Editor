@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/timeline" },
+    { "path": "packages/protocol" },
+    { "path": "packages/media" },
+    { "path": "packages/render" },
+    { "path": "apps/project-server" },
+    { "path": "apps/mcp-server" }
+  ]
+}

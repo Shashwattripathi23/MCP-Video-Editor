@@ -1,0 +1,16 @@
+{
+  "name": "@video-editor/media",
+  "version": "0.0.0",
+  "private": true,
+  "description": "FFmpeg and Whisper wrappers: proxies, frames, scenes, beats, transcripts.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@video-editor/timeline": "workspace:*"
+  }
+}

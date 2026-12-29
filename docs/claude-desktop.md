@@ -1,0 +1,28 @@
+# Connect Claude Desktop
+
+1. Build and start the app, and leave it running:
+
+   ```powershell
+   pnpm dev
+   ```
+
+2. In Claude Desktop, open **Settings > Developer > Edit Config** and add this server. Keep any
+   servers already listed, and change the path if the repository lives elsewhere.
+
+   ```json
+   {
+     "mcpServers": {
+       "video-editor": {
+         "command": "node",
+         "args": ["D:\\Video Editor\\apps\\mcp-server\\dist\\main.js"]
+       }
+     }
+   }
+   ```
+
+3. Quit Claude Desktop completely (from the system tray) and open it again.
+4. Open http://127.0.0.1:5173 and ask Claude: _Add the text "Hello" to my video._
+
+The text should appear in the browser within 1 second of Claude running the tool.
+
+The project is saved to `projects/default.json`; set `VIDEO_EDITOR_PROJECT` to use another file.

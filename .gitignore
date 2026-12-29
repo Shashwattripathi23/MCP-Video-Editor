@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+
+# User projects, footage and renders stay on the machine
+/projects/
+*.mp4
+*.mov
+*.wav
+*.mp3
+
+# Original description archive (extracted into docs/)
+*.zip

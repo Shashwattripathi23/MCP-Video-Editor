@@ -28,3 +28,15 @@ Claude Desktop -> mcp-server -> project-server <-> editor (WebSocket)
 5. The MCP server stores nothing and logs only to stderr (stdout carries the protocol).
 6. Servers listen on 127.0.0.1 only. Video files never leave the machine; still frames,
    transcripts and beat times do go to Claude as part of the chat.
+
+## Timeline
+
+A project file holds the `timeline` (video, text and music tracks) and an `undoStack`.
+
+- Commands: `add`, `trim`, `split`, `move`, `delete` (see `packages/timeline/src/schema.ts`).
+- A batch is all or none, makes one revision and is one undo step. The last 100 can be undone.
+- Undo restores the tracks but still raises the revision, so older edits stay rejected.
+- Video and music clips may not overlap; text may.
+- `add_text` is the one edit without a base revision: it only appends.
+
+The project server takes batches at `POST /api/edits` and undo at `POST /api/undo`.

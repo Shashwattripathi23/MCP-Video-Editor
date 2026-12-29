@@ -312,7 +312,11 @@ importers:
         specifier: workspace:*
         version: link:../timeline
 
-  packages/timeline: {}
+  packages/timeline:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
 packages:
 

@@ -4,8 +4,8 @@ A phase starts only after the previous phase's test passes.
 
 | Phase | Goal                    | Done when                                                                    | Status      |
 | ----- | ----------------------- | ---------------------------------------------------------------------------- | ----------- |
-| 0     | Prove the link          | `add_text` from Claude Desktop shows in the browser within 1 second          | Not started |
-| 1     | Timeline core           | Automated tests pass for every command and its undo                          | Not started |
+| 0     | Prove the link          | `add_text` from Claude Desktop shows in the browser within 1 second          | Passed      |
+| 1     | Timeline core           | Automated tests pass for every command and its undo                          | Passed      |
 | 2     | Editor UI               | A 15-second, 10-clip reel made by hand survives a restart                    | Not started |
 | 3     | Agent editing           | One prompt makes a 10-clip reel; your moved clip survives Claude's next edit | Not started |
 | 4     | Export (MVP)            | The MP4 matches the preview in length, cuts and audio sync                   | Not started |

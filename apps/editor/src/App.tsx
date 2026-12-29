@@ -12,7 +12,7 @@ export function App() {
           : 'Waiting for the project server…'}
       </p>
       <ul>
-        {timeline?.texts.map((item) => (
+        {timeline?.tracks.text.map((item) => (
           <li key={item.id}>
             {item.text}{' '}
             <small>

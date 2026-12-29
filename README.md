@@ -2,7 +2,7 @@
 
 A local video editor where Claude edits the timeline live and every edit stays editable.
 
-**Status:** Phase 0 (live link) built; waiting for the test from Claude Desktop.
+**Status:** Phases 0 (live link) and 1 (timeline core) passed. Phase 2 (editor UI) is next.
 
 ## Requirements
 

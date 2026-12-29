@@ -2,7 +2,13 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ADD_TEXT_PATH, serverMessage, WS_PATH } from '@video-editor/protocol';
+import {
+  ADD_TEXT_PATH,
+  EDITS_PATH,
+  serverMessage,
+  UNDO_PATH,
+  WS_PATH,
+} from '@video-editor/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startProjectServer, type ProjectServer } from './server.js';
@@ -14,8 +20,8 @@ let server: ProjectServer;
 
 const start = () => startProjectServer({ projectFile: file, port: 0, allowedOrigins: [ORIGIN] });
 
-const post = (body: unknown, headers: Record<string, string> = {}) =>
-  fetch(server.url + ADD_TEXT_PATH, {
+const post = (body: unknown, headers: Record<string, string> = {}, path = ADD_TEXT_PATH) =>
+  fetch(server.url + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -45,10 +51,10 @@ afterEach(async () => {
 describe('project server', () => {
   it('pushes a snapshot on connect and after add_text', async () => {
     const { socket, next } = connect();
-    expect((await next()).timeline.texts).toEqual([]);
+    expect((await next()).timeline.tracks.text).toEqual([]);
     const update = next();
     expect((await post({ text: 'Hello' })).status).toBe(200);
-    expect((await update).timeline.texts).toMatchObject([
+    expect((await update).timeline.tracks.text).toMatchObject([
       { text: 'Hello', startFrame: 0, durationInFrames: 90 },
     ]);
     socket.close();
@@ -58,11 +64,29 @@ describe('project server', () => {
     await Promise.all(Array.from({ length: 10 }, (_, i) => post({ text: `t${i}` })));
     await server.close();
     server = await start();
-    const saved = JSON.parse(await readFile(file, 'utf8')) as { revision: number };
-    expect(saved.revision).toBe(10);
+    const saved = JSON.parse(await readFile(file, 'utf8')) as { timeline: { revision: number } };
+    expect(saved.timeline.revision).toBe(10);
     const { socket, next } = connect();
-    expect((await next()).timeline.texts).toHaveLength(10);
+    expect((await next()).timeline.tracks.text).toHaveLength(10);
     socket.close();
+  });
+
+  it('applies edit batches and undo, even after a restart', async () => {
+    const item = { id: 't', text: 'A', startFrame: 0, durationInFrames: 30 };
+    const edit = (baseRevision: number, commands: object[]) =>
+      post({ baseRevision, commands }, {}, EDITS_PATH);
+
+    expect((await edit(0, [{ type: 'add', track: 'text', item }])).status).toBe(200);
+    expect((await edit(0, [{ type: 'delete', id: 't' }])).status).toBe(409);
+    expect((await edit(1, [{ type: 'delete', id: 'nope' }])).status).toBe(422);
+    expect((await edit(1, [{ type: 'move', id: 't', startFrame: 60 }])).status).toBe(200);
+
+    await server.close();
+    server = await start();
+    const undone = await post({ baseRevision: 2 }, {}, UNDO_PATH);
+    expect(await undone.json()).toMatchObject({
+      timeline: { revision: 3, tracks: { text: [{ id: 't', startFrame: 0 }] } },
+    });
   });
 
   it('rejects bad input', async () => {

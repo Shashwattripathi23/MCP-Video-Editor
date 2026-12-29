@@ -30,7 +30,7 @@ describe('add_text tool', () => {
     const updated = new Promise<void>((resolve) => {
       socket.on('message', (data) => {
         const { timeline } = serverMessage.parse(JSON.parse(String(data)));
-        texts.push(timeline.texts.map((item) => item.text));
+        texts.push(timeline.tracks.text.map((item) => item.text));
         if (texts.length === 2) resolve();
       });
     });

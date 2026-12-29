@@ -1,7 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { timelineSchema } from '@video-editor/protocol';
-import { createTimeline, type Timeline } from '@video-editor/timeline';
+import { createProject, parseProject, type Project, type Timeline } from '@video-editor/timeline';
 
 /** The only writer of the project file. Edits run one at a time. */
 export class ProjectStore {
@@ -10,7 +9,7 @@ export class ProjectStore {
 
   private constructor(
     private readonly file: string,
-    private timeline: Timeline,
+    private project: Project,
   ) {}
 
   /** A missing file starts an empty project; an unreadable one is an error, never overwritten. */
@@ -20,13 +19,13 @@ export class ProjectStore {
       raw = await readFile(file, 'utf8');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      return new ProjectStore(file, createTimeline());
+      return new ProjectStore(file, createProject());
     }
-    return new ProjectStore(file, timelineSchema.parse(JSON.parse(raw)));
+    return new ProjectStore(file, parseProject(JSON.parse(raw)));
   }
 
   get current(): Timeline {
-    return this.timeline;
+    return this.project.timeline;
   }
 
   subscribe(listener: (timeline: Timeline) => void): () => void {
@@ -35,22 +34,22 @@ export class ProjectStore {
   }
 
   /** Saves before publishing, so nothing is shown that is not on disk. */
-  apply(command: (timeline: Timeline) => Timeline): Promise<Timeline> {
+  apply(change: (project: Project) => Project): Promise<Timeline> {
     const result = this.queue.then(async () => {
-      const next = command(this.timeline);
+      const next = change(this.project);
       await this.save(next);
-      this.timeline = next;
-      for (const listener of this.listeners) listener(next);
-      return next;
+      this.project = next;
+      for (const listener of this.listeners) listener(next.timeline);
+      return next.timeline;
     });
     this.queue = result.catch(() => undefined);
     return result;
   }
 
-  private async save(timeline: Timeline): Promise<void> {
+  private async save(project: Project): Promise<void> {
     await mkdir(dirname(this.file), { recursive: true });
     const temp = `${this.file}.tmp`;
-    await writeFile(temp, `${JSON.stringify(timeline, null, 2)}\n`, 'utf8');
+    await writeFile(temp, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
     await rename(temp, this.file);
   }
 }

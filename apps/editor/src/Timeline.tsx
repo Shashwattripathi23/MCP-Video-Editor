@@ -72,7 +72,10 @@ export function TimelineView(props: Props) {
   const lanes: { track: TrackName; layer: number }[] = [
     { track: 'text', layer: 0 },
     ...Array.from({ length: top + 1 }, (_, i) => ({ track: 'video' as const, layer: top - i })),
-    { track: 'music', layer: 0 },
+    // The song, then a lane for each layer of sound effects in use.
+    ...[...new Set([0, ...tracks.music.map(layerOf)])]
+      .sort((a, b) => a - b)
+      .map((layer) => ({ track: 'music' as const, layer })),
   ];
 
   /** The video layer at a height on screen, or the given one if the pointer is elsewhere. */

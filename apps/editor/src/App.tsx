@@ -15,6 +15,7 @@ import {
 } from '@video-editor/timeline';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  addSound,
   deleteMedia,
   importFile,
   orderClips,
@@ -125,12 +126,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  async function importAll(files: File[], reference: boolean) {
+  async function importAll(files: File[], as?: 'reference' | 'sound') {
     setError(null);
     for (const file of files) {
       setImporting(file.name);
       try {
-        await importFile(file, reference);
+        await importFile(file, as);
       } catch (failure) {
         setError(`${file.name}: ${(failure as Error).message}`);
       }
@@ -280,7 +281,11 @@ export function App() {
         media={media}
         fps={timeline?.fps ?? 30}
         importing={importing}
-        onImport={(files, reference) => void importAll(files, reference)}
+        onImport={(files, as) => void importAll(files, as)}
+        onAddSound={(name) => {
+          setError(null);
+          addSound(name).then(addToTimeline, (failure: Error) => setError(failure.message));
+        }}
         onAdd={addToTimeline}
         uses={(mediaId) =>
           all.filter((item) => 'mediaId' in item && item.mediaId === mediaId).length

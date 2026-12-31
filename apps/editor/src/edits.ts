@@ -20,20 +20,32 @@ const trackEnd = (items: Item[]) => Math.max(0, ...items.map(endOf));
 const PHOTO_FRAMES = 90;
 const PHOTO_SCALE = 0.7;
 
+/** The lowest layer above the first with nothing in the way of the given stretch. */
+function freeLayer(clips: Clip[], frame: number, length: number): number {
+  const taken = (layer: number) =>
+    clips.some(
+      (clip) => layerOf(clip) === layer && frame < endOf(clip) && frame + length > clip.startFrame,
+    );
+  let layer = 1;
+  while (layer < MAX_LAYERS - 1 && taken(layer)) layer++;
+  return layer;
+}
+
 /**
  * Videos are appended to the main layer and music to its track, cut to the video's length.
  * A photo goes on top of the video at the playhead, on the lowest overlay layer that is free.
  */
 export function addMedia(tracks: Tracks, media: MediaItem, id: string, frame = 0): Command {
   const file = { id, mediaId: media.id, sourceDurationInFrames: media.durationInFrames };
+  if (media.role === 'sound') {
+    // Effects go at the playhead, on a lane of their own above the music.
+    const length = media.durationInFrames;
+    const layer = freeLayer(tracks.music, frame, length);
+    const item = { ...file, startFrame: frame, sourceIn: 0, sourceOut: length, layer };
+    return { type: 'add', track: 'music', item };
+  }
   if (media.kind === 'image') {
-    const taken = (layer: number) =>
-      tracks.video.some(
-        (clip) =>
-          layerOf(clip) === layer && frame < endOf(clip) && frame + PHOTO_FRAMES > clip.startFrame,
-      );
-    let layer = 1;
-    while (layer < MAX_LAYERS - 1 && taken(layer)) layer++;
+    const layer = freeLayer(tracks.video, frame, PHOTO_FRAMES);
     // Starting half way through its nominal length lets either edge be stretched.
     const sourceIn = Math.floor(media.durationInFrames / 2);
     const transform = { x: 0, y: 0, scale: PHOTO_SCALE, rotation: 0, opacity: 1 };
@@ -44,7 +56,8 @@ export function addMedia(tracks: Tracks, media: MediaItem, id: string, frame = 0
 
   const track = media.kind === 'video' ? 'video' : 'music';
   const main = tracks.video.filter((clip) => layerOf(clip) === 0);
-  const startFrame = trackEnd(track === 'video' ? main : tracks.music);
+  const song = tracks.music.filter((clip) => layerOf(clip) === 0);
+  const startFrame = trackEnd(track === 'video' ? main : song);
   const room = trackEnd(tracks.video) - startFrame;
   const length = track === 'music' && room > 0 ? Math.min(room, media.durationInFrames) : null;
   return {

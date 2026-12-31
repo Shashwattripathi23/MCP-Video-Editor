@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { createWriteStream, existsSync, readdirSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import type { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import {
   detectBeats,
@@ -41,6 +42,8 @@ export class MediaLibrary {
   /** Cut-outs take minutes, so they queue apart from imports. */
   private matting: Promise<unknown> = Promise.resolve();
   private readonly closing = new AbortController();
+  /** Built-in sounds being or already imported, so that two clicks give one copy. */
+  private readonly sounds = new Map<string, Promise<MediaItem>>();
 
   private constructor(
     private readonly dir: string,
@@ -143,7 +146,7 @@ export class MediaLibrary {
    * Imports run one at a time, so several large files do not compete for the processor.
    * The original is stored byte for byte and never rewritten; previews are separate files.
    */
-  import(name: string, content: Readable, reference = false): Promise<MediaItem> {
+  import(name: string, content: Readable, as?: 'reference' | 'sound'): Promise<MediaItem> {
     const id = randomUUID();
     const folder = join(this.dir, id);
     const extension = /^\.[a-z0-9]{1,5}$/i.exec(extname(name))?.[0] ?? '';
@@ -160,7 +163,10 @@ export class MediaLibrary {
             durationSeconds: IMAGE_SECONDS,
           }))
         : await probe(source);
-      if (reference && kind !== 'video') throw new MediaError('The reference must be a video');
+      if (as === 'reference' && kind !== 'video') {
+        throw new MediaError('The reference must be a video');
+      }
+      if (as === 'sound' && kind !== 'audio') throw new MediaError('A sound effect must be audio');
       if (kind === 'image') {
         await makeThumbnail(source, join(folder, 'thumb.jpg'));
       } else if (kind === 'video') {
@@ -170,7 +176,7 @@ export class MediaLibrary {
       } else {
         await makeAudioProxy(source, join(folder, 'proxy.m4a'));
       }
-      const role = reference ? 'reference' : kind === 'audio' ? 'music' : 'clip';
+      const role = as ?? (kind === 'audio' ? 'music' : 'clip');
       const beats = role === 'music' ? await this.beatsOf(source) : undefined;
       const item: Stored = {
         id,
@@ -254,6 +260,25 @@ export class MediaLibrary {
     }
   }
 
+  /** Imports a built-in sound effect once; asking again returns the same item. */
+  addSound(name: string): Promise<MediaItem> {
+    const known = this.sounds.get(name);
+    if (known) {
+      return known.then((item) => (this.has(item.id) ? item : this.importSound(name)));
+    }
+    return this.importSound(name);
+  }
+
+  private importSound(name: string): Promise<MediaItem> {
+    const existing = this.items.find((i) => i.role === 'sound' && i.name === `${name}.mp3`);
+    const added = existing
+      ? Promise.resolve(existing)
+      : this.import(`${name}.mp3`, createReadStream(soundFile(name)), 'sound');
+    this.sounds.set(name, added);
+    added.catch(() => this.sounds.delete(name));
+    return added;
+  }
+
   /** Remakes outdated preview copies in the background; the old ones serve meanwhile. */
   private rebuildPreviews(): void {
     for (const { id, kind, preview } of this.items) {
@@ -305,6 +330,10 @@ export class MediaLibrary {
     for (const listener of this.listeners) listener(items);
   }
 }
+
+/** A bundled effect. Callers pass only names from SOUND_NAMES. */
+export const soundFile = (name: string): string =>
+  fileURLToPath(new URL(`../../../assets/sounds/${name}.mp3`, import.meta.url));
 
 /** Clips are numbered by their place in the list: 1, 2, 3 with no gaps. */
 function renumber(items: Stored[]): Stored[] {

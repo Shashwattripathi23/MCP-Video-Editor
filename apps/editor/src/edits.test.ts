@@ -133,6 +133,19 @@ describe('adding and arranging', () => {
     expect(timelineBeats(music, [{ ...song, beats: [10, 40, 70, 95] }])).toEqual([110, 140]);
   });
 
+  it('puts sound effects at the playhead, on lanes that may overlap the music', () => {
+    const song = { ...media, id: 's', kind: 'audio' as const, role: 'music' as const };
+    const hit = { ...song, id: 'h', role: 'sound' as const, durationInFrames: 30 };
+    let state = run([addMedia(tracks, song, 'm')], project);
+    state = run([addMedia(state.timeline.tracks, hit, 'x', 10)], state);
+    state = run([addMedia(state.timeline.tracks, hit, 'y', 20)], state);
+    expect(state.timeline.tracks.music.map((c) => [c.id, c.startFrame, c.layer ?? 0])).toEqual([
+      ['m', 0, 0],
+      ['x', 10, 1],
+      ['y', 20, 2],
+    ]);
+  });
+
   it('closes gaps', () => {
     const gappy = run([{ type: 'delete', id: 'a' }], project);
     const packed = run(closeGaps(gappy.timeline.tracks), gappy);

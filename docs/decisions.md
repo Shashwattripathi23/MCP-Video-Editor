@@ -35,6 +35,9 @@
 - "Frame" sets which part of a cropped video stays in view; X and Y move the whole clip. Volume
   only goes down from the recorded level.
 
+- Sound effects are the CC0 files in `assets/sounds` (see `SOURCES.md` there). Effects sit on
+  layers above the song in the music track, so they can play over it.
+
 ## Quality requirement for export (Phase 4)
 
 The final result must not lose quality.

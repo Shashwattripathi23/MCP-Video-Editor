@@ -6,7 +6,11 @@ import {
   MEDIA_PATH,
   ORDER_PATH,
   REDO_PATH,
+  mediaItemSchema,
   SETTINGS_PATH,
+  SOUNDS_PATH,
+  type MediaItem,
+  type SoundName,
   UNDO_PATH,
   type ExportStatus,
 } from '@video-editor/protocol';
@@ -39,8 +43,8 @@ export async function sendAspect(baseRevision: number, aspect: Aspect): Promise<
   return editResult.parse(await post(SETTINGS_PATH, json({ baseRevision, aspect }))).timeline;
 }
 
-export async function importFile(file: File, reference: boolean): Promise<void> {
-  const role = reference ? '&role=reference' : '';
+export async function importFile(file: File, as?: 'reference' | 'sound'): Promise<void> {
+  const role = as ? `&role=${as}` : '';
   await post(`${MEDIA_PATH}?name=${encodeURIComponent(file.name)}${role}`, {
     headers: { 'content-type': 'application/octet-stream' },
     body: file,
@@ -67,6 +71,12 @@ export const cutoutUrl = (mediaId: string): string => `${MEDIA_PATH}/${mediaId}/
 
 export async function sendRedo(baseRevision: number): Promise<Timeline> {
   return editResult.parse(await post(REDO_PATH, json({ baseRevision }))).timeline;
+}
+
+export const soundUrl = (name: SoundName): string => `${SOUNDS_PATH}/${name}`;
+
+export async function addSound(name: SoundName): Promise<MediaItem> {
+  return mediaItemSchema.parse(await post(soundUrl(name), json({})));
 }
 
 export async function startExport(): Promise<ExportStatus> {

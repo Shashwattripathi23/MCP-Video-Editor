@@ -1,15 +1,17 @@
-import type { MediaItem } from '@video-editor/protocol';
+import type { MediaItem, SoundName } from '@video-editor/protocol';
 import { useState, type DragEvent } from 'react';
 import { proxyUrl, thumbUrl } from './api.js';
 import { DeleteButton } from './DeleteButton.js';
 import { moveId } from './edits.js';
 import { mediaLabel } from './labels.js';
+import { SoundLibrary } from './SoundLibrary.js';
 
 interface Props {
   media: MediaItem[];
   fps: number;
   importing: string | null;
-  onImport: (files: File[], reference: boolean) => void;
+  onImport: (files: File[], as?: 'reference' | 'sound') => void;
+  onAddSound: (name: SoundName) => void;
   onAdd: (item: MediaItem) => void;
   /** How many clips on the timeline use a file. */
   uses: (mediaId: string) => number;
@@ -27,6 +29,7 @@ export function MediaBin({
   uses,
   onDelete,
   onReorder,
+  onAddSound,
 }: Props) {
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -34,7 +37,12 @@ export function MediaBin({
   const clips = media.filter((item) => item.role === 'clip');
   const music = media.filter((item) => item.role === 'music');
 
-  const importButton = (text: string, accept: string, many: boolean, isReference: boolean) => (
+  const importButton = (
+    text: string,
+    accept: string,
+    many: boolean,
+    as?: 'reference' | 'sound',
+  ) => (
     <label className="import">
       {text}
       <input
@@ -43,7 +51,7 @@ export function MediaBin({
         multiple={many}
         disabled={importing !== null}
         onChange={(event) => {
-          onImport([...(event.target.files ?? [])], isReference);
+          onImport([...(event.target.files ?? [])], as);
           event.target.value = '';
         }}
       />
@@ -133,7 +141,7 @@ export function MediaBin({
         ) : (
           <p className="hint">A video whose style you want. It will be analyzed later.</p>
         )}
-        {importButton(reference ? 'Replace video' : 'Add video', 'video/*', false, true)}
+        {importButton(reference ? 'Replace video' : 'Add video', 'video/*', false, 'reference')}
       </section>
       <section aria-label="My clips">
         <h2>My clips</h2>
@@ -142,11 +150,16 @@ export function MediaBin({
           clips.length ? '+ Add more clips' : '+ Add clips',
           'video/*,image/jpeg,image/png,image/webp',
           true,
-          false,
         )}
         <h2>Music</h2>
         <ul>{music.map(row)}</ul>
-        {importButton('+ Add music', 'audio/*', true, false)}
+        {importButton('+ Add music', 'audio/*', true)}
+      </section>
+      <section aria-label="Sound effects" className="wide">
+        <h2>Sound effects</h2>
+        <SoundLibrary onAdd={onAddSound} />
+        <ul>{media.filter((item) => item.role === 'sound').map(row)}</ul>
+        {importButton('+ Add your own sound', 'audio/*', true, 'sound')}
       </section>
     </div>
   );

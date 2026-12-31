@@ -9,6 +9,8 @@ import {
   EXPORT_PATH,
   exportInput,
   SETTINGS_PATH,
+  SOUND_NAMES,
+  SOUNDS_PATH,
   settingsInput,
   MEDIA_PATH,
   ORDER_PATH,
@@ -38,7 +40,7 @@ import {
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { Exporter } from './exporter.js';
-import { MediaLibrary, type MediaFile } from './library.js';
+import { MediaLibrary, soundFile, type MediaFile } from './library.js';
 import { serveFile } from './serveFile.js';
 import { ProjectStore } from './store.js';
 
@@ -131,6 +133,11 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
       response.setHeader('content-disposition', `attachment; filename="${basename(file)}"`);
       return serveFile(request, response, file, 'video/mp4');
     }
+    if (request.method === 'GET' && url.pathname.startsWith(`${SOUNDS_PATH}/`)) {
+      const name = SOUND_NAMES.find((n) => url.pathname === `${SOUNDS_PATH}/${n}`);
+      if (!name) throw new HttpError(404, 'Not found');
+      return serveFile(request, response, soundFile(name), 'audio/mpeg');
+    }
     if (request.method === 'GET') {
       const [, id, file] = MEDIA_FILE.exec(url.pathname) ?? [];
       const path = id && library.pathOf(id, file as MediaFile);
@@ -148,8 +155,9 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
       }
       const name = url.searchParams.get('name');
       if (!name) throw new HttpError(400, 'Missing ?name=');
-      const reference = url.searchParams.get('role') === 'reference';
-      return send(response, 201, await library.import(name, request, reference));
+      const role = url.searchParams.get('role');
+      const as = role === 'reference' || role === 'sound' ? role : undefined;
+      return send(response, 201, await library.import(name, request, as));
     }
 
     const cutout = request.method === 'POST' && CUTOUT_START.exec(url.pathname)?.[1];
@@ -161,6 +169,17 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
       if (!library.has(cutout)) throw new HttpError(404, 'Not found');
       library.startCutout(cutout);
       return send(response, 202, {});
+    }
+
+    const sound = url.pathname.startsWith(`${SOUNDS_PATH}/`)
+      ? SOUND_NAMES.find((name) => url.pathname === `${SOUNDS_PATH}/${name}`)
+      : undefined;
+    if (sound && request.method === 'POST') {
+      // Requiring JSON means other websites cannot send this without a preflight.
+      if (!request.headers['content-type']?.startsWith('application/json')) {
+        throw new HttpError(415, 'Expected application/json');
+      }
+      return send(response, 200, await library.addSound(sound));
     }
 
     const route = request.method === 'POST' ? routes.get(request.url ?? '') : undefined;

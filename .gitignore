@@ -19,3 +19,6 @@ coverage/
 
 # Downloaded on demand (RVM is GPL-3.0; do not redistribute it with the app)
 /models/
+
+# The bundled sound effects are public domain and belong in the repository
+!/assets/sounds/*.mp3

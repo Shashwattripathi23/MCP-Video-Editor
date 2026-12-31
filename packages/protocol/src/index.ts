@@ -15,6 +15,36 @@ export const REDO_PATH = '/api/redo';
 /** POST the ids of all clips in their new order. */
 export const ORDER_PATH = '/api/media/order';
 export const orderInput = z.object({ ids: z.array(z.string()).max(10_000) }).strict();
+/** The built-in sound effects. GET <path>/<name> plays one; POST <path>/<name> imports it. */
+export const SOUND_NAMES = [
+  'whoosh',
+  'whoosh-fast',
+  'whoosh-bamboo',
+  'whoosh-ethereal',
+  'riser',
+  'breathy-riser',
+  'riser-impact',
+  'impact',
+  'impact-short',
+  'low-impact',
+  'hybrid-hit',
+  'sub-drop',
+  'downlifter',
+  'lunar-downlifter',
+  'noise-sweep',
+  'scifi-transition',
+  'reverse-cymbal',
+  'reverse-piano',
+  'glitch',
+  'tape-stop',
+  'vinyl-rewind',
+  'scratch',
+  'crash',
+  'drumroll',
+  'dark-title',
+] as const;
+export type SoundName = (typeof SOUND_NAMES)[number];
+export const SOUNDS_PATH = '/api/sounds';
 export const SETTINGS_PATH = '/api/settings';
 /** POST {} starts an export, GET reports it; GET <path>/file downloads the finished MP4. */
 export const EXPORT_PATH = '/api/export';
@@ -61,7 +91,7 @@ export const mediaItemSchema = z.object({
   name: z.string(),
   kind: z.enum(['video', 'audio', 'image']),
   /** A clip to edit with, a music file, or a video to be analyzed. */
-  role: z.enum(['clip', 'music', 'reference']),
+  role: z.enum(['clip', 'music', 'sound', 'reference']),
   /** Set on clips only: their place in the list, so deleting or rearranging renumbers them. */
   number: z.number().int().min(1).optional(),
   /** Person cut-out: 0 to 1 while being made, 1 when ready, -1 if it failed. */

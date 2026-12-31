@@ -16,3 +16,6 @@ coverage/
 
 # Original description archive (extracted into docs/)
 *.zip
+
+# Downloaded on demand (RVM is GPL-3.0; do not redistribute it with the app)
+/models/

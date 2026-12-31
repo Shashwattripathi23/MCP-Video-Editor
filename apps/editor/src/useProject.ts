@@ -1,13 +1,19 @@
-import { DEFAULT_PORT, SERVER_HOST, serverMessage, WS_PATH } from '@video-editor/protocol';
+import { serverMessage, WS_PATH, type MediaItem } from '@video-editor/protocol';
 import type { Timeline } from '@video-editor/timeline';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const RETRY_MS = 500;
 
 /** Follows the project server, reconnecting whenever the link drops. */
-export function useTimeline(): { timeline: Timeline | null; connected: boolean } {
+export function useProject() {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
+  const [media, setMedia] = useState<MediaItem[]>([]);
   const [connected, setConnected] = useState(false);
+
+  /** Ignores a timeline older than the one shown. */
+  const receive = useCallback((next: Timeline) => {
+    setTimeline((current) => (current && current.revision > next.revision ? current : next));
+  }, []);
 
   useEffect(() => {
     let socket: WebSocket;
@@ -15,10 +21,12 @@ export function useTimeline(): { timeline: Timeline | null; connected: boolean }
     let stopped = false;
 
     const connect = () => {
-      socket = new WebSocket(`ws://${SERVER_HOST}:${DEFAULT_PORT}${WS_PATH}`);
+      socket = new WebSocket(`ws://${window.location.host}${WS_PATH}`);
       socket.onopen = () => setConnected(true);
       socket.onmessage = (event: MessageEvent<string>) => {
-        setTimeline(serverMessage.parse(JSON.parse(event.data)).timeline);
+        const message = serverMessage.parse(JSON.parse(event.data));
+        if (message.type === 'media') setMedia(message.items);
+        else setTimeline(message.timeline);
       };
       socket.onclose = () => {
         if (stopped) return;
@@ -35,5 +43,5 @@ export function useTimeline(): { timeline: Timeline | null; connected: boolean }
     };
   }, []);
 
-  return { timeline, connected };
+  return { timeline, media, connected, receive };
 }

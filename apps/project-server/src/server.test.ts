@@ -6,6 +6,7 @@ import {
   ADD_TEXT_PATH,
   EDITS_PATH,
   serverMessage,
+  type ServerMessage,
   UNDO_PATH,
   WS_PATH,
 } from '@video-editor/protocol';
@@ -30,8 +31,14 @@ const post = (body: unknown, headers: Record<string, string> = {}, path = ADD_TE
 function connect(origin = ORIGIN) {
   const socket = new WebSocket(server.url.replace('http', 'ws') + WS_PATH, { origin });
   const next = () =>
-    new Promise<ReturnType<typeof serverMessage.parse>>((resolve, reject) => {
-      socket.once('message', (data) => resolve(serverMessage.parse(JSON.parse(String(data)))));
+    new Promise<Extract<ServerMessage, { type: 'timeline' }>>((resolve, reject) => {
+      const listen = (data: unknown) => {
+        const message = serverMessage.parse(JSON.parse(String(data)));
+        if (message.type !== 'timeline') return;
+        socket.off('message', listen);
+        resolve(message);
+      };
+      socket.on('message', listen);
       socket.once('error', reject);
     });
   return { socket, next };

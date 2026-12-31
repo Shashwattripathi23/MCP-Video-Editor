@@ -29,7 +29,9 @@ describe('add_text tool', () => {
     const texts: string[][] = [];
     const updated = new Promise<void>((resolve) => {
       socket.on('message', (data) => {
-        const { timeline } = serverMessage.parse(JSON.parse(String(data)));
+        const message = serverMessage.parse(JSON.parse(String(data)));
+        if (message.type !== 'timeline') return;
+        const { timeline } = message;
         texts.push(timeline.tracks.text.map((item) => item.text));
         if (texts.length === 2) resolve();
       });

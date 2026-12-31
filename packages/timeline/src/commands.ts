@@ -9,6 +9,8 @@ export function durationOf(item: Item): number {
   return isClip(item) ? item.sourceOut - item.sourceIn : item.durationInFrames;
 }
 
+export const layerOf = (item: Item): number => ('mediaId' in item ? (item.layer ?? 0) : 0);
+
 export function endOf(item: Item): number {
   return item.startFrame + durationOf(item);
 }
@@ -30,7 +32,14 @@ export function applyCommand(tracks: Tracks, command: Command): Tracks {
       if (find(tracks, command.newId)) throw invalid(`Id already in use: ${command.newId}`);
       return replace(tracks, command.id, (item) => split(item, command));
     case 'move':
-      return replace(tracks, command.id, (item) => [{ ...item, startFrame: command.startFrame }]);
+      return replace(tracks, command.id, (item) => {
+        const moved = { ...item, startFrame: command.startFrame };
+        if (command.layer === undefined) return [moved];
+        if (!tracks.video.some((clip) => clip.id === item.id)) {
+          throw invalid('Only video and photo clips have layers');
+        }
+        return [{ ...moved, layer: command.layer }];
+      });
     case 'delete':
       return replace(tracks, command.id, () => []);
   }
@@ -53,14 +62,16 @@ export function assertValid(tracks: Tracks): Tracks {
       throw invalid(`${item.id} reads past the end of its source`);
     }
   }
-  // Text may overlap; video and music play one thing at a time.
+  // Text may overlap. Music, and each video layer, show one thing at a time.
   for (const name of ['video', 'music'] as const) {
-    sorted[name].forEach((clip, index) => {
-      const previous = sorted[name][index - 1];
+    const last = new Map<number, Clip>();
+    for (const clip of sorted[name]) {
+      const previous = last.get(layerOf(clip));
       if (previous && endOf(previous) > clip.startFrame) {
         throw invalid(`${previous.id} and ${clip.id} overlap on the ${name} track`);
       }
-    });
+      last.set(layerOf(clip), clip);
+    }
   }
   return sorted;
 }
@@ -86,7 +97,22 @@ function split(item: Item, { atFrame, newId }: { atFrame: number; newId: string 
   if (atFrame <= item.startFrame || atFrame >= endOf(item)) {
     throw invalid(`Frame ${atFrame} is not inside ${item.id}`);
   }
-  return [trim(item, { endFrame: atFrame }), { ...trim(item, { startFrame: atFrame }), id: newId }];
+  const second = { ...trim(item, { startFrame: atFrame }), id: newId };
+  const first = trim(item, { endFrame: atFrame });
+  if (!isClip(first) || !isClip(second)) return [first, second];
+  // A fade out belongs to where the clip ended, so only the second half keeps it.
+  delete first.fadeOut;
+  return [first, withoutEntrance(second)];
+}
+
+/** A fade in, flash, punch or transition belongs to where the clip began, not to a later cut in it. */
+function withoutEntrance(clip: Clip): Clip {
+  const rest = { ...clip };
+  delete rest.transition;
+  delete rest.effects;
+  delete rest.fadeIn;
+  const lasting = clip.effects?.filter((effect) => effect === 'shake');
+  return lasting?.length ? { ...rest, effects: lasting } : rest;
 }
 
 function find(tracks: Tracks, id: string): Item | undefined {

@@ -1,3 +1,7 @@
 packages:
   - apps/*
   - packages/*
+allowBuilds:
+  esbuild: true
+  # Its install script only fetches CUDA files on Linux; the Windows binaries ship in the package.
+  onnxruntime-node: false

@@ -11,10 +11,15 @@
     }
   },
   "dependencies": {
+    "@remotion/bundler": "4.0.551",
+    "@remotion/renderer": "4.0.551",
     "@video-editor/media": "workspace:*",
     "@video-editor/protocol": "workspace:*",
     "@video-editor/render": "workspace:*",
     "@video-editor/timeline": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

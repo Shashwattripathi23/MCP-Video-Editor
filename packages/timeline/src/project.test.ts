@@ -4,11 +4,20 @@ import {
   applyEdits,
   createProject,
   parseProject,
+  redo,
+  removeMedia,
   undo,
+  setAspect,
   UNDO_LIMIT,
   type Project,
 } from './project.js';
-import { editBatchSchema, type Clip, type Command } from './schema.js';
+import {
+  DEFAULT_TEXT_STYLE,
+  editBatchSchema,
+  textItemSchema,
+  type Clip,
+  type Command,
+} from './schema.js';
 
 const clip = (id: string, startFrame: number, sourceIn = 30, sourceOut = 90): Clip => ({
   id,
@@ -80,6 +89,69 @@ describe('command results', () => {
   });
 });
 
+describe('effects', () => {
+  it('keeps lasting ones on both halves of a split, and entrance ones on the first', () => {
+    const effects: Clip['effects'] = ['flash', 'shake'];
+    const item: Clip = { ...clip('e', 300), effects, transition: 'slide', look: 'warm', speed: 2 };
+    const added = run(base, { type: 'add', track: 'video', item });
+    const split = run(added, { type: 'split', id: 'e', atFrame: 330, newId: 'e2' });
+    const [first, second] = ['e', 'e2'].map((id) => video(split).find((other) => other.id === id));
+    expect(first).toMatchObject({ effects, transition: 'slide', speed: 2 });
+    expect(second).toMatchObject({ effects: ['shake'], look: 'warm', speed: 2 });
+    expect(second?.transition).toBeUndefined();
+    expect(undo(added, 2).timeline.tracks).toEqual(base.timeline.tracks);
+  });
+});
+
+describe('splitting sound', () => {
+  it('leaves the fade in on the first half and the fade out on the second', () => {
+    const item: Clip = { ...clip('e', 300), volume: 0.5, fadeIn: 1, fadeOut: 2 };
+    const added = run(base, { type: 'add', track: 'video', item });
+    const split = run(added, { type: 'split', id: 'e', atFrame: 330, newId: 'e2' });
+    const [first, second] = ['e', 'e2'].map((id) => video(split).find((other) => other.id === id));
+    expect(first).toMatchObject({ volume: 0.5, fadeIn: 1 });
+    expect(first?.fadeOut).toBeUndefined();
+    expect(second).toMatchObject({ volume: 0.5, fadeOut: 2 });
+    expect(second?.fadeIn).toBeUndefined();
+  });
+});
+
+describe('text style', () => {
+  it('is validated and survives a split', () => {
+    const style = { ...DEFAULT_TEXT_STYLE, font: 'Impact' as const, animation: 'pop' as const };
+    const styled = run(base, { type: 'add', track: 'text', item: { ...title, id: 'u', style } });
+    const split = run(styled, { type: 'split', id: 'u', atFrame: 30, newId: 'u2' });
+    expect(split.timeline.tracks.text.find((item) => item.id === 'u2')?.style).toEqual(style);
+    expect(textItemSchema.safeParse({ ...title, style: { ...style, color: 'red' } }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('layers', () => {
+  const photo: Clip = { ...clip('p', 0), layer: 1, still: true };
+
+  it('lets clips overlap on different layers, but not on the same one', () => {
+    const layered = run(base, { type: 'add', track: 'video', item: photo });
+    expect(video(layered)).toHaveLength(3);
+    expect(() => run(layered, { type: 'move', id: 'p', startFrame: 0, layer: 0 })).toThrow(
+      'overlap',
+    );
+  });
+
+  it('keeps layer and transform through a split, and undoes a layer move', () => {
+    const transform = { x: 10, y: 0, scale: 0.5, rotation: 90, opacity: 1 };
+    const layered = run(base, { type: 'add', track: 'video', item: { ...photo, transform } });
+    const split = run(layered, { type: 'split', id: 'p', atFrame: 30, newId: 'p2' });
+    expect(video(split).find((item) => item.id === 'p2')).toMatchObject({ layer: 1, transform });
+    const raised = run(layered, { type: 'move', id: 'p', startFrame: 0, layer: 2 });
+    expect(undo(raised, raised.timeline.revision).timeline.tracks).toEqual(layered.timeline.tracks);
+    expect(() => run(layered, { type: 'move', id: 't', startFrame: 0, layer: 1 })).toThrow(
+      'layers',
+    );
+  });
+});
+
 describe('batches', () => {
   it('may overlap part way through, as when swapping two clips', () => {
     const swapped = run(
@@ -145,6 +217,54 @@ describe('revisions and undo', () => {
       project = run(project, { type: 'move', id: 'b', startFrame: 100 + i });
     }
     expect(project.undoStack).toHaveLength(UNDO_LIMIT);
+  });
+});
+
+describe('setAspect', () => {
+  it('changes the shape, bumps the revision and survives undo', () => {
+    const wide = setAspect(base, 1, '16:9');
+    expect(wide.timeline).toMatchObject({ aspect: '16:9', revision: 2 });
+    expect(undo(wide, 2).timeline.aspect).toBe('16:9');
+    expect(() => setAspect(base, 0, '1:1')).toThrow('revision 1');
+  });
+
+  it('defaults older files to vertical', () => {
+    const old = JSON.parse(JSON.stringify(base)) as { timeline: { aspect?: string } };
+    delete old.timeline.aspect;
+    expect(parseProject(old).timeline.aspect).toBe('9:16');
+  });
+});
+
+describe('removeMedia', () => {
+  it('removes the clips for good, including from the undo history', () => {
+    const removed = removeMedia(base, 'a.mp4');
+    expect(video(removed).map((item) => item.id)).toEqual(['b']);
+    expect(removed.timeline.revision).toBe(2);
+    const undone = undo(removed, 2);
+    expect(undone.timeline.tracks).toEqual(createProject().timeline.tracks);
+  });
+
+  it('leaves the revision alone when the file was not on the timeline', () => {
+    expect(removeMedia(base, 'unused.mp4')).toEqual(base);
+  });
+});
+
+describe('redo', () => {
+  it('puts back what undo took away, until a new edit is made', () => {
+    const undone = undo(base, 1);
+    const redone = redo(undone, 2);
+    expect(redone.timeline.tracks).toEqual(base.timeline.tracks);
+    expect(redone.timeline.revision).toBe(3);
+    expect(() => redo(redone, 3)).toThrow('nothing to redo');
+    const edited = run(undone, { type: 'add', track: 'text', item: title });
+    expect(() => redo(edited, edited.timeline.revision)).toThrow('nothing to redo');
+    expect(() => redo(undone, 0)).toThrow('revision 2');
+  });
+
+  it('opens projects saved without a redo history', () => {
+    const old = JSON.parse(JSON.stringify(base)) as { redoStack?: unknown };
+    delete old.redoStack;
+    expect(parseProject(old).redoStack).toEqual([]);
   });
 });
 

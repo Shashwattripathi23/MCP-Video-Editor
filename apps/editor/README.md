@@ -1,4 +1,5 @@
 # @video-editor/editor
 
-Browser editor. Currently a bare page that lists the text items and updates live (Phase 0).
-The preview player and timeline arrive in Phase 2.
+Browser editor: media import, live preview and a timeline to drag, trim and split on.
+
+Keys: space plays, S splits at the playhead, Delete removes, Ctrl+Z undoes.

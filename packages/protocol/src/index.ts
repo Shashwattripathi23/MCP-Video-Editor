@@ -1,13 +1,43 @@
-import { textItemSchema, timelineSchema } from '@video-editor/timeline';
+import { aspectSchema, textItemSchema, timelineSchema } from '@video-editor/timeline';
 import { z } from 'zod';
 
 export const DEFAULT_PORT = 4747;
 export const SERVER_HOST = '127.0.0.1';
 export const WS_PATH = '/ws';
+/** POST the raw file with ?name= to import it; GET /api/media/<id>/proxy or /thumb to read. */
+export const MEDIA_PATH = '/api/media';
 export const ADD_TEXT_PATH = '/api/tools/add_text';
 /** Body: an edit batch from @video-editor/timeline. */
 export const EDITS_PATH = '/api/edits';
 export const UNDO_PATH = '/api/undo';
+/** Takes the same body as undo. */
+export const REDO_PATH = '/api/redo';
+/** POST the ids of all clips in their new order. */
+export const ORDER_PATH = '/api/media/order';
+export const orderInput = z.object({ ids: z.array(z.string()).max(10_000) }).strict();
+export const SETTINGS_PATH = '/api/settings';
+/** POST {} starts an export, GET reports it; GET <path>/file downloads the finished MP4. */
+export const EXPORT_PATH = '/api/export';
+
+export const exportInput = z.object({}).strict();
+export const exportStatus = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('idle') }),
+  z.object({ state: z.literal('rendering'), progress: z.number().min(0).max(1) }),
+  z.object({
+    state: z.literal('done'),
+    file: z.string(),
+    width: z.number().int(),
+    height: z.number().int(),
+    fps: z.number(),
+    sizeBytes: z.number().int(),
+  }),
+  z.object({ state: z.literal('failed'), error: z.string() }),
+]);
+export type ExportStatus = z.infer<typeof exportStatus>;
+
+export const settingsInput = z
+  .object({ baseRevision: z.number().int().min(0), aspect: aspectSchema })
+  .strict();
 
 export const undoInput = z.object({ baseRevision: z.number().int().min(0) }).strict();
 export const editResult = z.object({ timeline: timelineSchema });
@@ -26,6 +56,26 @@ export type AddTextInput = z.input<typeof addTextInput>;
 export const addTextResult = z.object({ item: textItemSchema, revision: z.number().int() });
 export type AddTextResult = z.infer<typeof addTextResult>;
 
+export const mediaItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(['video', 'audio', 'image']),
+  /** A clip to edit with, a music file, or a video to be analyzed. */
+  role: z.enum(['clip', 'music', 'reference']),
+  /** Set on clips only: their place in the list, so deleting or rearranging renumbers them. */
+  number: z.number().int().min(1).optional(),
+  /** Person cut-out: 0 to 1 while being made, 1 when ready, -1 if it failed. */
+  cutout: z.number().min(-1).max(1).optional(),
+  /** Music only: the frames, from the start of the file, where the beats fall. */
+  beats: z.array(z.number().int().min(0)).optional(),
+  durationInFrames: z.number().int().min(1),
+});
+export type MediaItem = z.infer<typeof mediaItemSchema>;
+export const mediaListSchema = z.array(mediaItemSchema);
+
 /** Sent over the WebSocket on connect and after every change. */
-export const serverMessage = z.object({ type: z.literal('timeline'), timeline: timelineSchema });
+export const serverMessage = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('timeline'), timeline: timelineSchema }),
+  z.object({ type: z.literal('media'), items: mediaListSchema }),
+]);
 export type ServerMessage = z.infer<typeof serverMessage>;

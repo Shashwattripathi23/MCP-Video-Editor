@@ -25,4 +25,7 @@
 
 The text should appear in the browser within 1 second of Claude running the tool.
 
+Claude can also render the video: ask it to export. After updating the app, quit and reopen
+Claude Desktop so it sees new tools.
+
 The project is saved to `projects/default.json`; set `VIDEO_EDITOR_PROJECT` to use another file.

@@ -21,6 +21,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm build

@@ -9,6 +9,8 @@ export function useProject() {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [connected, setConnected] = useState(false);
+  /** What Claude added or altered in the latest change. */
+  const [changed, setChanged] = useState<string[]>([]);
 
   /** Ignores a timeline older than the one shown. */
   const receive = useCallback((next: Timeline) => {
@@ -26,7 +28,10 @@ export function useProject() {
       socket.onmessage = (event: MessageEvent<string>) => {
         const message = serverMessage.parse(JSON.parse(event.data));
         if (message.type === 'media') setMedia(message.items);
-        else setTimeline(message.timeline);
+        else {
+          setTimeline(message.timeline);
+          setChanged(message.changed ?? []);
+        }
       };
       socket.onclose = () => {
         if (stopped) return;
@@ -43,5 +48,5 @@ export function useProject() {
     };
   }, []);
 
-  return { timeline, media, connected, receive };
+  return { timeline, media, connected, changed, receive };
 }

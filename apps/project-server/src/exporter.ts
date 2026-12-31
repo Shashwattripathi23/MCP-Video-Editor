@@ -60,14 +60,59 @@ export class Exporter {
     await this.running?.done;
   }
 
+  /** Writes still0.jpeg, still1.jpeg and so on: the timeline at the given frames, small. */
+  async stills(timeline: Timeline, frames: number[], dir: string): Promise<void> {
+    const { renderStill, selectComposition } = await import('@remotion/renderer');
+    const serveUrl = await this.serveUrl();
+    const inputProps = this.inputProps(timeline, 'proxy');
+    const composition = await selectComposition({ serveUrl, id: 'Reel', inputProps });
+    for (const [index, frame] of frames.entries()) {
+      await renderStill({
+        serveUrl,
+        composition,
+        inputProps,
+        frame: Math.min(frame, composition.durationInFrames - 1),
+        output: join(dir, `still${index}.jpeg`),
+        imageFormat: 'jpeg',
+        scale: 0.25,
+        timeoutInMilliseconds: 120_000,
+      });
+    }
+  }
+
+  /** The bundled Remotion page, built once. */
+  private async serveUrl(): Promise<string> {
+    const { bundle } = await import('@remotion/bundler');
+    this.site ??= bundle({
+      entryPoint: fileURLToPath(import.meta.resolve('@video-editor/render/entry')),
+    });
+    return this.site.catch((error: unknown) => {
+      this.site = undefined;
+      throw error;
+    });
+  }
+
+  private inputProps(timeline: Timeline, file: 'original' | 'proxy') {
+    const url = (mediaId: string, kind: string) =>
+      `${this.serverUrl()}${MEDIA_PATH}/${mediaId}/${kind}`;
+    const clips = [...timeline.tracks.video, ...timeline.tracks.music];
+    return {
+      timeline,
+      sources: Object.fromEntries(clips.map(({ mediaId }) => [mediaId, url(mediaId, file)])),
+      cutouts: Object.fromEntries(
+        timeline.tracks.video
+          .filter((clip) => clip.cutout && this.library.pathOf(clip.mediaId, 'cutout'))
+          .map(({ mediaId }) => [mediaId, url(mediaId, 'cutout')]),
+      ),
+    };
+  }
+
   private async render(timeline: Timeline, signal: AbortSignal): Promise<void> {
     // Loaded here because they are large, and most sessions never export.
-    const { bundle } = await import('@remotion/bundler');
     const { makeCancelSignal, renderMedia, selectComposition } = await import('@remotion/renderer');
     const { cancelSignal, cancel } = makeCancelSignal();
     signal.addEventListener('abort', () => cancel());
     if (signal.aborted) throw new Error('Export cancelled');
-    const ids = [...timeline.tracks.video, ...timeline.tracks.music].map((clip) => clip.mediaId);
     // Photos do not set the output size: one large picture would force every reel to 4K.
     const moving = timeline.tracks.video.filter((clip) => !clip.still);
     const videos = await Promise.all(
@@ -78,25 +123,9 @@ export class Exporter {
       }),
     );
     const settings = exportSettings(timeline.aspect, videos, timeline.fps);
-    const inputProps = {
-      timeline: retime(timeline, settings.fpsFactor),
-      sources: Object.fromEntries(
-        ids.map((id) => [id, `${this.serverUrl()}${MEDIA_PATH}/${id}/original`]),
-      ),
-      cutouts: Object.fromEntries(
-        timeline.tracks.video
-          .filter((clip) => clip.cutout)
-          .map(({ mediaId }) => [mediaId, `${this.serverUrl()}${MEDIA_PATH}/${mediaId}/cutout`]),
-      ),
-    };
+    const inputProps = this.inputProps(retime(timeline, settings.fpsFactor), 'original');
 
-    this.site ??= bundle({
-      entryPoint: fileURLToPath(import.meta.resolve('@video-editor/render/entry')),
-    });
-    const serveUrl = await this.site.catch((error: unknown) => {
-      this.site = undefined;
-      throw error;
-    });
+    const serveUrl = await this.serveUrl();
     const composition = await selectComposition({ serveUrl, id: 'Reel', inputProps });
 
     await mkdir(this.dir, { recursive: true });

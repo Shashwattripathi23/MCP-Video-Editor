@@ -31,15 +31,32 @@ interface Props {
   frame: number;
   scale: number;
   selected: string | null;
-  /** Frames where the music's beats fall. */
+  /** Items Claude just added or altered, to point out. */
+  changed: string[];
+  /** Frames where the music's beats, other hits and drops fall. */
   beats: number[];
+  hits: number[];
+  drops: number[];
   onSelect: (id: string | null) => void;
   onSeek: (frame: number) => void;
   onEdit: (commands: Command[]) => void;
 }
 
 export function TimelineView(props: Props) {
-  const { timeline, labels, frame, scale, selected, beats, onSelect, onSeek, onEdit } = props;
+  const {
+    timeline,
+    labels,
+    frame,
+    scale,
+    selected,
+    changed,
+    beats,
+    hits,
+    drops,
+    onSelect,
+    onSeek,
+    onEdit,
+  } = props;
   const [drag, setDrag] = useState<Drag | null>(null);
   const { tracks, fps } = timeline;
   const view = useRef<HTMLDivElement>(null);
@@ -95,6 +112,8 @@ export function TimelineView(props: Props) {
       0,
       frame,
       ...beats,
+      ...hits,
+      ...drops,
       ...all.filter((o) => o.id !== item.id).flatMap((o) => [o.startFrame, endOf(o)]),
     ];
     const reach = SNAP_PIXELS / scale;
@@ -215,7 +234,14 @@ export function TimelineView(props: Props) {
                 return (
                   <div
                     key={item.id}
-                    className={`item ${track}${selected === item.id ? ' selected' : ''}`}
+                    className={[
+                      'item',
+                      track,
+                      selected === item.id && 'selected',
+                      changed.includes(item.id) && 'claude',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
                     style={{ left: start * scale, width: length * scale }}
                     {...handlers(track, item, 'move')}
                   >
@@ -227,9 +253,17 @@ export function TimelineView(props: Props) {
               })}
           </div>
         ))}
-        {beats.map((beat) => (
-          <div key={beat} className="beat" style={{ left: beat * scale }} />
-        ))}
+        {(
+          [
+            ['hit', hits],
+            ['beat', beats],
+            ['drop', drops],
+          ] as const
+        ).map(([kind, frames]) =>
+          frames.map((at) => (
+            <div key={`${kind}${at}`} className={kind} style={{ left: at * scale }} />
+          )),
+        )}
         <div className="playhead" style={{ left: frame * scale }} />
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findBeats } from './beats.js';
+import { findAccents, findBeats } from './beats.js';
 
 const RATE = 22_050;
 
@@ -35,6 +35,24 @@ describe('findBeats', () => {
       expect(Math.abs(found.length - beats.length)).toBeLessThanOrEqual(2);
     },
   );
+
+  it('finds a drop, and hits that fall between beats', () => {
+    // Quiet clicks for 8 seconds, then the same clicks over loud bass.
+    const { samples } = song(120, 20, 0.5);
+    for (let i = 8 * RATE; i < samples.length; i++) {
+      samples[i] = (samples[i] ?? 0) + 0.5 * Math.sin((2 * Math.PI * 55 * i) / RATE);
+    }
+    const offBeat = 4.25;
+    for (let i = 0; i < 400; i++) {
+      const at = Math.round(offBeat * RATE) + i;
+      // A burst across all pitches, like the clicks themselves.
+      samples[at] = (samples[at] ?? 0) + 0.8 * Math.sin(i * i) * (1 - i / 400);
+    }
+    const { drops, hits } = findAccents(samples, RATE);
+    expect(drops).toHaveLength(1);
+    expect(Math.abs((drops[0] ?? 0) - 8)).toBeLessThan(0.2);
+    expect(hits.some((time) => Math.abs(time - offBeat) < 2 / 30)).toBe(true);
+  });
 
   it('finds nothing in silence', () => {
     expect(findBeats(new Float32Array(RATE * 5), RATE)).toEqual([]);

@@ -45,6 +45,27 @@ export const SOUND_NAMES = [
 ] as const;
 export type SoundName = (typeof SOUND_NAMES)[number];
 export const SOUNDS_PATH = '/api/sounds';
+/** GET the current timeline. GET MEDIA_PATH lists the imported files. */
+export const TIMELINE_PATH = '/api/timeline';
+/** Marks a request as Claude's, so that the editor can show what it changed. */
+export const EDITOR_HEADER = 'x-edited-by';
+
+/** POST for stills of one file (mediaId) or of the timeline. */
+export const FRAMES_PATH = '/api/frames';
+export const framesShape = {
+  mediaId: z.string().optional().describe('A video or photo. Leave out to see the timeline.'),
+  frames: z
+    .array(z.number().int().min(0))
+    .min(1)
+    .max(16)
+    .optional()
+    .describe('Which frames (30 fps). Leave out for 12 spread evenly.'),
+};
+export const framesInput = z.object(framesShape).strict();
+export type FramesInput = z.infer<typeof framesInput>;
+export const framesResult = z.object({ image: z.string(), frames: z.array(z.number().int()) });
+export type FramesResult = z.infer<typeof framesResult>;
+
 export const SETTINGS_PATH = '/api/settings';
 /** POST {} starts an export, GET reports it; GET <path>/file downloads the finished MP4. */
 export const EXPORT_PATH = '/api/export';
@@ -98,6 +119,9 @@ export const mediaItemSchema = z.object({
   cutout: z.number().min(-1).max(1).optional(),
   /** Music only: the frames, from the start of the file, where the beats fall. */
   beats: z.array(z.number().int().min(0)).optional(),
+  /** Music only: every sharp sound, and where the song drops. Counted like beats. */
+  hits: z.array(z.number().int().min(0)).optional(),
+  drops: z.array(z.number().int().min(0)).optional(),
   durationInFrames: z.number().int().min(1),
 });
 export type MediaItem = z.infer<typeof mediaItemSchema>;
@@ -105,7 +129,12 @@ export const mediaListSchema = z.array(mediaItemSchema);
 
 /** Sent over the WebSocket on connect and after every change. */
 export const serverMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('timeline'), timeline: timelineSchema }),
+  z.object({
+    type: z.literal('timeline'),
+    timeline: timelineSchema,
+    /** Ids of the items Claude added or altered in this change. */
+    changed: z.array(z.string()).optional(),
+  }),
   z.object({ type: z.literal('media'), items: mediaListSchema }),
 ]);
 export type ServerMessage = z.infer<typeof serverMessage>;

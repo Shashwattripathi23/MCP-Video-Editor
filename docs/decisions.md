@@ -29,7 +29,8 @@
   people on the main layer only.
 
 - Beats are found by our own analysis of the music (onset strength, one steady tempo), so no
-  extra library is needed. Music that changes tempo will be less accurate. "Cut on beat" moves
+  extra library is needed. Music that changes tempo will be less accurate, so
+  every sharp sound (hits) and sudden rises in bass (drops) are marked too. "Cut on beat" moves
   each main-layer cut to the beat nearest to where the clip already ends.
 
 - "Frame" sets which part of a cropped video stays in view; X and Y move the whole clip. Volume

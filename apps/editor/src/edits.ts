@@ -203,10 +203,14 @@ export function changeSpeed(tracks: Tracks, id: string, speed: Clip['speed'] & n
   ];
 }
 
-/** Where the beats of the music on the timeline fall, in timeline frames. */
-export function timelineBeats(tracks: Tracks, media: MediaItem[]): number[] {
+/** Where the music's beats, hits or drops fall, in timeline frames. */
+export function timelineMarks(
+  tracks: Tracks,
+  media: MediaItem[],
+  kind: 'beats' | 'hits' | 'drops',
+): number[] {
   return tracks.music.flatMap((clip) =>
-    (media.find((item) => item.id === clip.mediaId)?.beats ?? [])
+    (media.find((item) => item.id === clip.mediaId)?.[kind] ?? [])
       .filter((beat) => beat >= clip.sourceIn && beat < clip.sourceOut)
       .map((beat) => clip.startFrame + beat - clip.sourceIn),
   );
@@ -216,22 +220,27 @@ export function timelineBeats(tracks: Tracks, media: MediaItem[]): number[] {
 const SHORTEST_SHOT = 6;
 
 /**
- * Lays the main layer's clips end to end, each cut moved to the beat nearest to where the clip
- * would have ended. A clip with no beat in reach of its footage keeps its length.
+ * Lays the main layer's clips end to end, each cut moved to the mark nearest to where the clip
+ * would have ended. A drop coming up takes precedence, so that no drop is left without a cut. A
+ * clip with no mark in reach of its footage keeps its length.
  */
-export function cutOnBeat(tracks: Tracks, beats: number[]): Command[] {
+export function cutOnBeat(tracks: Tracks, marks: number[], drops: number[] = []): Command[] {
   const main = tracks.video.filter((clip) => layerOf(clip) === 0);
   let cursor = main[0]?.startFrame ?? 0;
   return main.flatMap((clip): Command[] => {
     const start = cursor;
     const wanted = start + durationOf(clip);
     const longest = start + clip.sourceDurationInFrames - clip.sourceIn;
-    const usable = beats.filter((beat) => beat >= start + SHORTEST_SHOT && beat <= longest);
-    const end = usable.reduce<number | null>(
-      (best, beat) =>
-        best === null || Math.abs(beat - wanted) < Math.abs(best - wanted) ? beat : best,
-      null,
-    );
+    const reachable = (mark: number) => mark >= start + SHORTEST_SHOT && mark <= longest;
+    const drop = drops.find((mark) => reachable(mark) && mark <= wanted + durationOf(clip) / 2);
+    const nearest = marks
+      .filter(reachable)
+      .reduce<number | null>(
+        (best, mark) =>
+          best === null || Math.abs(mark - wanted) < Math.abs(best - wanted) ? mark : best,
+        null,
+      );
+    const end = drop ?? nearest;
     cursor = end ?? wanted;
     const move: Command[] =
       start === clip.startFrame ? [] : [{ type: 'move', id: clip.id, startFrame: start }];

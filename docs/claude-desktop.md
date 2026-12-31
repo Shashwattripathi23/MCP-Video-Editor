@@ -25,7 +25,8 @@
 
 The text should appear in the browser within 1 second of Claude running the tool.
 
-Claude can also render the video: ask it to export. After updating the app, quit and reopen
-Claude Desktop so it sees new tools.
+Claude can read your media and timeline, edit it, look at frames, undo and export. Try, for
+example: _Make a 15 second reel from my clips, cut on the beat of my song._ What Claude changes is
+outlined in orange.
 
-The project is saved to `projects/default.json`; set `VIDEO_EDITOR_PROJECT` to use another file.
+After updating the app, quit and reopen Claude Desktop so it sees new tools.

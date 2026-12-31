@@ -14,6 +14,10 @@ import {
   settingsInput,
   MEDIA_PATH,
   ORDER_PATH,
+  EDITOR_HEADER,
+  FRAMES_PATH,
+  framesInput,
+  TIMELINE_PATH,
   REDO_PATH,
   orderInput,
   UNDO_PATH,
@@ -39,7 +43,9 @@ import {
 } from '@video-editor/timeline';
 import { WebSocket, WebSocketServer } from 'ws';
 import { z } from 'zod';
+import { changedIds } from './changes.js';
 import { Exporter } from './exporter.js';
+import { contactSheet } from './frames.js';
 import { MediaLibrary, soundFile, type MediaFile } from './library.js';
 import { serveFile } from './serveFile.js';
 import { ProjectStore } from './store.js';
@@ -138,6 +144,12 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
       if (!name) throw new HttpError(404, 'Not found');
       return serveFile(request, response, soundFile(name), 'audio/mpeg');
     }
+    if (request.method === 'GET' && url.pathname === TIMELINE_PATH) {
+      return send(response, 200, { timeline: store.current });
+    }
+    if (request.method === 'GET' && url.pathname === MEDIA_PATH) {
+      return send(response, 200, library.list);
+    }
     if (request.method === 'GET') {
       const [, id, file] = MEDIA_FILE.exec(url.pathname) ?? [];
       const path = id && library.pathOf(id, file as MediaFile);
@@ -187,31 +199,51 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
     if (!request.headers['content-type']?.startsWith('application/json')) {
       throw new HttpError(415, 'Expected application/json');
     }
-    send(response, 200, await route(await readJson(request)));
+    const byClaude = request.headers[EDITOR_HEADER] === 'claude';
+    send(response, 200, await route(await readJson(request), byClaude));
   }
 
+  // Set while one of Claude's edits is applied; edits run one at a time.
+  let changed: string[] | undefined;
+  const marked =
+    (byClaude: boolean, change: (project: Project) => Project) =>
+    (project: Project): Project => {
+      const next = change(project);
+      if (byClaude) changed = changedIds(project.timeline.tracks, next.timeline.tracks);
+      return next;
+    };
+
   // Every edit, whoever makes it, goes through the timeline commands.
-  const routes = new Map<string, (body: unknown) => Promise<unknown>>([
+  const routes = new Map<string, (body: unknown, byClaude: boolean) => Promise<unknown>>([
+    [
+      FRAMES_PATH,
+      (body) => contactSheet(parse(framesInput, body), store.current, library, exporter),
+    ],
     [
       ADD_TEXT_PATH,
-      async (body) => {
+      async (body, byClaude) => {
         const item = { id: randomUUID(), ...parse(addTextInput, body) };
         // Adding text cannot clash with other edits, so it applies to the latest revision.
-        const timeline = await store.apply((project) =>
+        const add = (project: Project) =>
           applyEdits(project, {
             baseRevision: project.timeline.revision,
             commands: [{ type: 'add', track: 'text', item }],
-          }),
-        );
+          });
+        const timeline = await store.apply(marked(byClaude, add));
         return { item, revision: timeline.revision } satisfies AddTextResult;
       },
     ],
     [
       EDITS_PATH,
-      async (body) => {
+      async (body, byClaude) => {
         const batch = parse(editBatchSchema, body);
         library.assertKnown(batch.commands);
-        return { timeline: await store.apply((project) => applyEdits(project, batch)) };
+        const timeline = await store.apply(marked(byClaude, (p) => applyEdits(p, batch)));
+        for (const command of batch.commands) {
+          if (command.type !== 'add' || command.track !== 'video') continue;
+          if (command.item.cutout) library.startCutout(command.item.mediaId);
+        }
+        return { timeline };
       },
     ],
     [
@@ -245,9 +277,9 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
     ],
     [
       UNDO_PATH,
-      async (body) => {
+      async (body, byClaude) => {
         const { baseRevision } = parse(undoInput, body);
-        return { timeline: await store.apply((project) => undo(project, baseRevision)) };
+        return { timeline: await store.apply(marked(byClaude, (p) => undo(p, baseRevision))) };
       },
     ],
   ]);
@@ -258,8 +290,12 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
     maxPayload: 1024,
     verifyClient: ({ req }: { req: IncomingMessage }) => isTrusted(req),
   });
-  const snapshot = (timeline: Timeline): string =>
-    JSON.stringify({ type: 'timeline', timeline } satisfies ServerMessage);
+  const snapshot = (timeline: Timeline, ids?: string[]): string =>
+    JSON.stringify({
+      type: 'timeline',
+      timeline,
+      ...(ids && { changed: ids }),
+    } satisfies ServerMessage);
   const mediaList = (items: MediaItem[]): string =>
     JSON.stringify({ type: 'media', items } satisfies ServerMessage);
   sockets.on('connection', (socket) => {
@@ -273,7 +309,10 @@ export async function startProjectServer(options: ProjectServerOptions): Promise
     }
   };
   const unwatchMedia = library.subscribe((items) => broadcast(mediaList(items)));
-  const unsubscribe = store.subscribe((timeline) => broadcast(snapshot(timeline)));
+  const unsubscribe = store.subscribe((timeline) => {
+    broadcast(snapshot(timeline, changed));
+    changed = undefined;
+  });
 
   // ws re-emits the HTTP server's errors, such as the port being taken.
   await new Promise<void>((resolve, reject) => {

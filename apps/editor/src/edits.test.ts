@@ -9,7 +9,7 @@ import {
   moveId,
   planMove,
   snap,
-  timelineBeats,
+  timelineMarks,
 } from './edits.js';
 
 const media = {
@@ -119,6 +119,11 @@ describe('adding and arranging', () => {
     expect(cutOnBeat(cut.timeline.tracks, beats)).toEqual([]);
   });
 
+  it('cuts on a drop that is coming up, even if a beat is nearer', () => {
+    const cut = run(cutOnBeat(tracks, [30, 60, 90, 120, 150, 180], [45]), project);
+    expect(cut.timeline.tracks.video.map((item) => item.sourceOut - item.sourceIn)[0]).toBe(45);
+  });
+
   it('places the beats of trimmed and moved music on the timeline', () => {
     const song = { ...media, id: 's', kind: 'audio' as const, role: 'music' as const, beats: [] };
     const clip = {
@@ -130,7 +135,9 @@ describe('adding and arranging', () => {
       sourceDurationInFrames: 300,
     };
     const music = { ...tracks, music: [clip] };
-    expect(timelineBeats(music, [{ ...song, beats: [10, 40, 70, 95] }])).toEqual([110, 140]);
+    expect(timelineMarks(music, [{ ...song, beats: [10, 40, 70, 95] }], 'beats')).toEqual([
+      110, 140,
+    ]);
   });
 
   it('puts sound effects at the playhead, on lanes that may overlap the music', () => {

@@ -27,7 +27,7 @@ import {
 } from './api.js';
 import { AudioControls } from './AudioControls.js';
 import { ClipControls } from './ClipControls.js';
-import { addMedia, changeSpeed, closeGaps, cutOnBeat, timelineBeats, type Item } from './edits.js';
+import { addMedia, changeSpeed, closeGaps, cutOnBeat, timelineMarks, type Item } from './edits.js';
 import { EffectControls } from './EffectControls.js';
 import { ExportControl } from './ExportControl.js';
 import { mediaLabel } from './labels.js';
@@ -38,11 +38,12 @@ import { TimelineView } from './Timeline.js';
 import { useProject } from './useProject.js';
 
 export function App() {
-  const { timeline, media, connected, receive } = useProject();
+  const { timeline, media, connected, changed, receive } = useProject();
   const [player, setPlayer] = useState<PlayerRef | null>(null);
   const [frame, setFrame] = useState(0);
   const [scale, setScale] = useState(2);
   const [selected, setSelected] = useState<string | null>(null);
+  const [cutTo, setCutTo] = useState<'beats' | 'hits'>('beats');
   const [importing, setImporting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const queue = useRef(Promise.resolve());
@@ -242,7 +243,9 @@ export function App() {
     }
   };
 
-  const beats = timeline ? timelineBeats(timeline.tracks, media) : [];
+  const marks = (kind: 'beats' | 'hits' | 'drops') =>
+    timeline ? timelineMarks(timeline.tracks, media, kind) : [];
+  const [beats, hits, drops] = [marks('beats'), marks('hits'), marks('drops')];
 
   const label = (item: Item) => {
     if ('text' in item) return item.text;
@@ -274,6 +277,7 @@ export function App() {
             ))}
           </select>
         </label>
+        {changed.length > 0 && <p className="claude-note">Claude changed {changed.length}</p>}
         <ExportControl disabled={!connected} />
         {error && <p role="alert">{error}</p>}
       </header>
@@ -315,12 +319,28 @@ export function App() {
         </button>
         <button onClick={() => edit((t) => closeGaps(t.tracks))}>Close gaps</button>
         <button
-          onClick={() => edit((t) => cutOnBeat(t.tracks, timelineBeats(t.tracks, media)))}
+          onClick={() =>
+            edit((t) =>
+              cutOnBeat(
+                t.tracks,
+                timelineMarks(t.tracks, media, cutTo),
+                timelineMarks(t.tracks, media, 'drops'),
+              ),
+            )
+          }
           disabled={!beats.length}
-          title={beats.length ? 'Move every cut to the nearest beat' : 'Add music first'}
+          title={beats.length ? 'Move every cut onto the music' : 'Add music first'}
         >
-          Cut on beat
+          Cut on
         </button>
+        <select
+          aria-label="What to cut on"
+          value={cutTo}
+          onChange={(event) => setCutTo(event.target.value as 'beats' | 'hits')}
+        >
+          <option value="beats">every beat</option>
+          <option value="hits">every hit</option>
+        </select>
         <button onClick={addText}>Add text</button>
         {chosenText && (
           <TextControls
@@ -377,7 +397,10 @@ export function App() {
           frame={frame}
           scale={scale}
           selected={selected}
+          changed={changed}
           beats={beats}
+          hits={hits}
+          drops={drops}
           onSelect={setSelected}
           onSeek={seek}
           onEdit={(commands) => edit(() => commands)}

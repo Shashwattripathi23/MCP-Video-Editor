@@ -2,7 +2,7 @@
 
 A local video editor where Claude edits the timeline live and every edit stays editable.
 
-**Status:** Phases 0 to 2 passed. Phase 4 (export) is built and waiting for your test; it was done before Phase 3 (agent editing).
+**Status:** Phases 0 to 2 passed. Phase 3 (Claude editing) and Phase 4 (export) are built and waiting for your test.
 
 ## Requirements
 

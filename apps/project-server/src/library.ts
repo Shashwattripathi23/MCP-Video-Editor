@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import {
-  detectBeats,
+  detectAccents,
   makeAudioProxy,
   makeThumbnail,
   makeVideoProxy,
@@ -67,7 +67,7 @@ export class MediaLibrary {
     });
     const library = new MediaLibrary(dir, fps, renumber(items));
     library.rebuildPreviews();
-    library.findMissingBeats();
+    library.findMissingAccents();
     return library;
   }
 
@@ -177,10 +177,10 @@ export class MediaLibrary {
         await makeAudioProxy(source, join(folder, 'proxy.m4a'));
       }
       const role = as ?? (kind === 'audio' ? 'music' : 'clip');
-      const beats = role === 'music' ? await this.beatsOf(source) : undefined;
+      const accents = role === 'music' ? await this.accentsOf(source) : undefined;
       const item: Stored = {
         id,
-        ...(beats && { beats }),
+        ...accents,
         name: name.slice(0, 200),
         kind,
         role,
@@ -237,25 +237,27 @@ export class MediaLibrary {
     for (const listener of this.listeners) listener(this.items);
   }
 
-  /** Beats are a bonus: a file they cannot be found in is still usable. */
-  private async beatsOf(source: string): Promise<number[] | undefined> {
+  /** Markers are a bonus: a file they cannot be found in is still usable. */
+  private async accentsOf(source: string) {
     try {
-      return (await detectBeats(source)).map((seconds) => Math.round(seconds * this.fps));
+      const { beats, hits, drops } = await detectAccents(source);
+      const frames = (times: number[]) => times.map((seconds) => Math.round(seconds * this.fps));
+      return { beats: frames(beats), hits: frames(hits), drops: frames(drops) };
     } catch (error) {
       console.error(error);
       return undefined;
     }
   }
 
-  /** For music imported before beats were detected. */
-  private findMissingBeats(): void {
-    for (const { id, role, beats } of this.items) {
-      if (role !== 'music' || beats) continue;
+  /** For music imported before all of its markers were detected. */
+  private findMissingAccents(): void {
+    for (const { id, role, drops } of this.items) {
+      if (role !== 'music' || drops) continue;
       this.queue = this.queue.then(async () => {
         const source = this.pathOf(id, 'original');
-        const found = source && (await this.beatsOf(source));
+        const found = source && (await this.accentsOf(source));
         if (!found) return;
-        await this.save(this.items.map((i) => (i.id === id ? { ...i, beats: found } : i)));
+        await this.save(this.items.map((i) => (i.id === id ? { ...i, ...found } : i)));
       });
     }
   }

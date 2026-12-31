@@ -2,5 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
   "include": ["src"],
-  "references": [{ "path": "../../packages/protocol" }, { "path": "../project-server" }]
+  "references": [
+    { "path": "../../packages/timeline" },
+    { "path": "../../packages/protocol" },
+    { "path": "../project-server" }
+  ]
 }

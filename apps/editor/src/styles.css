@@ -263,6 +263,14 @@ select {
 .item.selected {
   border-color: #ffd257;
 }
+.item.claude {
+  outline: 2px solid #ff8a3d;
+  outline-offset: -2px;
+  box-shadow: 0 0 10px #ff8a3d;
+}
+.claude-note {
+  color: #ff8a3d;
+}
 .label {
   display: block;
   padding: 5px 10px;
@@ -283,13 +291,22 @@ select {
 .handle.end {
   right: 0;
 }
-.beat {
+.beat,
+.hit,
+.drop {
   position: absolute;
   top: 24px;
   bottom: 0;
   width: 1px;
   background: rgba(255, 210, 87, 0.3);
   pointer-events: none;
+}
+.hit {
+  background: rgba(255, 255, 255, 0.14);
+}
+.drop {
+  width: 3px;
+  background: #ff3df2;
 }
 .playhead {
   position: absolute;

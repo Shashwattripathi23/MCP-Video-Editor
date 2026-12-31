@@ -45,6 +45,76 @@ export function findBeats(samples: Float32Array, rate: number = RATE): number[] 
   return beats.reverse();
 }
 
+/** A hit this many times louder than the usual rise in loudness is worth cutting on. */
+const HIT_STRENGTH = 2;
+/** Loudness is compared over this long on either side of a drop, in tenths of a second. */
+const AROUND = 20;
+/** How much louder the bass must get for a moment to count as a drop. */
+const DROP_DECIBELS = 6;
+/** And how close it must then come to the song's usual loud level. */
+const LOUD_WITHIN = 9;
+
+export interface Accents {
+  beats: number[];
+  /** Every sharp sound, on the beat or not. */
+  hits: number[];
+  /** Where the song suddenly opens up: the bass comes back much louder. */
+  drops: number[];
+}
+
+/** Everything in mono audio that an edit might be cut to, as times in seconds. */
+export function findAccents(samples: Float32Array, rate: number = RATE): Accents {
+  const hits = findHits(onsetStrength(samples), rate);
+  return { beats: findBeats(samples, rate), hits, drops: findDrops(samples, rate, hits) };
+}
+
+function findHits(strength: Float64Array, rate: number): number[] {
+  const hits: number[] = [];
+  strength.forEach((value, i) => {
+    const around = strength.subarray(Math.max(0, i - 4), i + 5);
+    if (value >= HIT_STRENGTH && around.every((other) => other <= value)) {
+      hits.push((i * HOP + WINDOW / 2) / rate);
+    }
+  });
+  return hits;
+}
+
+function findDrops(samples: Float32Array, rate: number, hits: number[]): number[] {
+  // Bass loudness in decibels, a tenth of a second at a time.
+  const step = Math.round(rate / 10);
+  const keep = Math.exp((-2 * Math.PI * 150) / rate);
+  let once = 0;
+  let twice = 0;
+  const bass = Array.from({ length: Math.floor(samples.length / step) }, (_, n) => {
+    let energy = 0;
+    for (let i = n * step; i < (n + 1) * step; i++) {
+      once = keep * once + (1 - keep) * (samples[i] ?? 0);
+      twice = keep * twice + (1 - keep) * once;
+      energy += twice * twice;
+    }
+    return 10 * Math.log10(energy / step + 1e-9);
+  });
+
+  const mean = (from: number, to: number) =>
+    bass.slice(from, to).reduce((sum, v) => sum + v, 0) / (to - from);
+  const loud = [...bass].sort((a, z) => a - z)[Math.floor(bass.length * 0.75)] ?? 0;
+  const jumps = bass.map((_, i) => {
+    if (i < AROUND || i + AROUND > bass.length) return 0;
+    const after = mean(i, i + AROUND);
+    // A rise from silence to something still quiet is not a drop.
+    return after > loud - LOUD_WITHIN ? after - mean(i - AROUND, i) : 0;
+  });
+
+  return jumps.flatMap((jump, i) => {
+    const nearby = jumps.slice(Math.max(0, i - 2 * AROUND), i + 2 * AROUND);
+    if (jump < DROP_DECIBELS || jump < Math.max(...nearby)) return [];
+    // Put it exactly on the sound that starts the drop, if there is one close by.
+    const time = i / 10;
+    const [nearest] = [...hits].sort((a, z) => Math.abs(a - time) - Math.abs(z - time));
+    return [nearest !== undefined && Math.abs(nearest - time) <= 0.2 ? nearest : time];
+  });
+}
+
 /** How much each short slice of sound gets louder than the one before, across frequencies. */
 function onsetStrength(samples: Float32Array): Float64Array {
   const frames = Math.max(0, Math.floor((samples.length - WINDOW) / HOP) + 1);
@@ -133,8 +203,8 @@ function fft(real: Float64Array, imaginary: Float64Array): void {
   }
 }
 
-/** Decodes a music file and returns its beat times in seconds. */
-export async function detectBeats(file: string): Promise<number[]> {
+/** Decodes a music file and finds what to cut to in it. */
+export async function detectAccents(file: string): Promise<Accents> {
   try {
     const { stdout } = await promisify(execFile)(
       findTool('ffmpeg'),
@@ -144,10 +214,10 @@ export async function detectBeats(file: string): Promise<number[]> {
       ],
       { encoding: 'buffer', maxBuffer: 512 * 1024 * 1024 },
     );
-    return findBeats(
+    return findAccents(
       new Float32Array(stdout.buffer, stdout.byteOffset, Math.floor(stdout.length / 4)),
     );
   } catch (error) {
-    throw new MediaError(`Could not find the beats: ${(error as Error).message.slice(0, 500)}`);
+    throw new MediaError(`Could not analyze the music: ${(error as Error).message.slice(0, 500)}`);
   }
 }
